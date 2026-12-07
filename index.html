@@ -1,0 +1,2066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Skribbl.io - Draw & Guess Multiplayer Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    :root {
+      --bg-blue: #2353c9;
+      --bg-dark-blue: #183b96;
+      --panel-bg: #ffffff;
+      --accent-green: #53e237;
+      --accent-green-dark: #3ab822;
+      --accent-blue: #2c8df4;
+      --accent-blue-dark: #1d6ec7;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background-color: var(--bg-blue);
+      /* Playful doodle pattern background */
+      background-image: 
+        radial-gradient(rgba(255, 255, 255, 0.08) 2px, transparent 2px),
+        radial-gradient(rgba(255, 255, 255, 0.06) 2px, #2353c9 2px);
+      background-size: 48px 48px;
+      background-position: 0 0, 24px 24px;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    /* Classic Skribbl 3D Buttons */
+    .btn-skribbl-green {
+      background-color: var(--accent-green);
+      border-bottom: 4px solid var(--accent-green-dark);
+      color: #ffffff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+    .btn-skribbl-green:hover {
+      filter: brightness(1.05);
+    }
+    .btn-skribbl-green:active {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+
+    .btn-skribbl-blue {
+      background-color: var(--accent-blue);
+      border-bottom: 4px solid var(--accent-blue-dark);
+      color: #ffffff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+    .btn-skribbl-blue:hover {
+      filter: brightness(1.06);
+    }
+    .btn-skribbl-blue:active {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+
+    /* Custom Scrollbar for Chat & Players */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Canvas Cursor & Touch Behavior */
+    #drawingCanvas {
+      touch-action: none;
+      cursor: crosshair;
+      background-color: #ffffff;
+    }
+
+    /* Rainbow Logo Letters */
+    .logo-letter {
+      display: inline-block;
+      text-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .logo-letter:hover {
+      transform: translateY(-6px) rotate(-4deg) scale(1.1);
+    }
+
+    /* Confetti animation */
+    @keyframes fall {
+      0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(105vh) rotate(720deg); opacity: 0.7; }
+    }
+    .confetti-piece {
+      position: fixed;
+      top: -10px;
+      width: 10px;
+      height: 16px;
+      z-index: 100;
+      pointer-events: none;
+      animation: fall linear forwards;
+    }
+
+    /* Pulse animation for low timer */
+    @keyframes urgentPulse {
+      0%, 100% { transform: scale(1); color: #ef4444; }
+      50% { transform: scale(1.18); color: #dc2626; }
+    }
+    .timer-urgent {
+      animation: urgentPulse 0.6s infinite;
+    }
+
+    /* Word letter slots */
+    .word-slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 32px;
+      border-bottom: 3px solid #1e293b;
+      margin: 0 3px;
+      font-family: 'Fredoka', sans-serif;
+      font-weight: 700;
+      font-size: 1.35rem;
+      color: #0f172a;
+      text-transform: uppercase;
+    }
+    .word-slot.space {
+      border-bottom: none;
+      min-width: 14px;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =====================================================================
+       SCREEN 1: LOBBY & AVATAR SETUP
+       ===================================================================== -->
+  <div id="lobbyScreen" class="min-h-screen flex flex-col items-center justify-center p-4">
+    <!-- Logo Header -->
+    <div class="mb-6 text-center select-none">
+      <div class="inline-flex items-center justify-center gap-1 text-5xl sm:text-7xl font-display font-bold tracking-tight">
+        <span class="logo-letter text-[#ff3b30]">s</span>
+        <span class="logo-letter text-[#ff9500]">k</span>
+        <span class="logo-letter text-[#ffcc00]">r</span>
+        <span class="logo-letter text-[#4cd964]">i</span>
+        <span class="logo-letter text-[#5ac8fa]">b</span>
+        <span class="logo-letter text-[#007aff]">b</span>
+        <span class="logo-letter text-[#af52de]">l</span>
+        <span class="logo-letter text-white text-3xl sm:text-5xl ml-1">.io</span>
+      </div>
+      <p class="text-blue-100 font-bold text-sm sm:text-base mt-1 tracking-wide drop-shadow">
+        Draw, Guess &amp; Compete with Smart AI Bots or Friends!
+      </p>
+    </div>
+
+    <!-- Main Setup Card -->
+    <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- Left Panel: Player Profile & Avatar Customizer -->
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-2xl p-5 sm:p-6 border-b-4 border-slate-200 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-display font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-palette text-blue-500"></i> Your Avatar
+            </h2>
+            <button id="randomizeAvatarBtn" type="button" class="text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-dice"></i> Randomize
+            </button>
+          </div>
+
+          <!-- Nickname Input -->
+          <div class="mb-5">
+            <label for="playerNameInput" class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1">Nickname</label>
+            <input 
+              id="playerNameInput" 
+              type="text" 
+              maxlength="16" 
+              placeholder="Enter your name..." 
+              value="Player1"
+              class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-blue-500 focus:outline-none font-bold text-slate-800 text-base transition"
+            />
+          </div>
+
+          <!-- Avatar Live Preview + Selector Arrows -->
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-100 flex flex-col items-center">
+            <div class="flex items-center justify-center gap-4 sm:gap-6 w-full">
+              <!-- Left Arrows -->
+              <div class="flex flex-col gap-3">
+                <button type="button" onclick="cycleAvatar('color', -1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Previous Color">
+                  <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" onclick="cycleAvatar('eyes', -1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Previous Eyes">
+                  <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" onclick="cycleAvatar('mouth', -1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Previous Mouth">
+                  <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" onclick="cycleAvatar('hat', -1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Previous Accessory">
+                  <i class="fa-solid fa-chevron-left"></i>
+                </button>
+              </div>
+
+              <!-- Avatar SVG Display -->
+              <div id="lobbyAvatarPreview" class="w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center drop-shadow-md">
+                <!-- Injected via JS -->
+              </div>
+
+              <!-- Right Arrows -->
+              <div class="flex flex-col gap-3">
+                <button type="button" onclick="cycleAvatar('color', 1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Next Color">
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+                <button type="button" onclick="cycleAvatar('eyes', 1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Next Eyes">
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+                <button type="button" onclick="cycleAvatar('mouth', 1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Next Mouth">
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+                <button type="button" onclick="cycleAvatar('hat', 1)" class="w-9 h-9 rounded-xl bg-white shadow border border-slate-200 hover:bg-blue-50 text-slate-700 font-bold flex items-center justify-center cursor-pointer" title="Next Accessory">
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 text-center text-[11px] font-extrabold text-slate-400 uppercase mt-3 w-full">
+              <span>Color</span>
+              <span>Eyes</span>
+              <span>Mouth</span>
+              <span>Hat</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Play Button -->
+        <button id="startGameBtn" type="button" class="btn-skribbl-green w-full py-3.5 rounded-2xl font-display font-bold text-2xl tracking-wide mt-5 cursor-pointer flex items-center justify-center gap-2">
+          <i class="fa-solid fa-play text-lg"></i> Play Now!
+        </button>
+      </div>
+
+      <!-- Right Panel: Game Room Settings -->
+      <div class="lg:col-span-6 bg-white rounded-2xl shadow-2xl p-5 sm:p-6 border-b-4 border-slate-200 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-display font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-sliders text-amber-500"></i> Room Settings
+            </h2>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-extrabold flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> AI Bots Ready
+            </span>
+          </div>
+
+          <div class="space-y-3.5">
+            <!-- Rounds & Draw Time -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1">Rounds</label>
+                <select id="roundsSelect" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-slate-700 bg-white focus:border-blue-500 focus:outline-none">
+                  <option value="2">2 Rounds</option>
+                  <option value="3" selected>3 Rounds</option>
+                  <option value="4">4 Rounds</option>
+                  <option value="5">5 Rounds</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1">Draw Time</label>
+                <select id="drawTimeSelect" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-slate-700 bg-white focus:border-blue-500 focus:outline-none">
+                  <option value="30">30 Seconds</option>
+                  <option value="45">45 Seconds</option>
+                  <option value="60" selected>60 Seconds</option>
+                  <option value="80">80 Seconds</option>
+                  <option value="90">90 Seconds</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Bot Opponents Count -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1">AI Bot Players</label>
+                <select id="botCountSelect" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-slate-700 bg-white focus:border-blue-500 focus:outline-none">
+                  <option value="2">2 Bots (3 Players)</option>
+                  <option value="3" selected>3 Bots (4 Players)</option>
+                  <option value="4">4 Bots (5 Players)</option>
+                  <option value="5">5 Bots (6 Players)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1">Game Mode</label>
+                <select id="gameModeSelect" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-slate-700 bg-white focus:border-blue-500 focus:outline-none">
+                  <option value="bots" selected>Solo vs Smart Bots</option>
+                  <option value="pass">Local Pass &amp; Play</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Custom Words Input -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="customWordsInput" class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Custom Words (Optional)</label>
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer">
+                  <input id="onlyCustomWordsCheck" type="checkbox" class="rounded text-blue-600 focus:ring-0">
+                  <span>Use exclusively</span>
+                </label>
+              </div>
+              <textarea 
+                id="customWordsInput" 
+                rows="2" 
+                placeholder="Type custom words separated by commas (e.g., dragon, lightsaber, taco, panda)..."
+                class="w-full px-3 py-2 rounded-xl border-2 border-slate-200 focus:border-blue-500 focus:outline-none font-semibold text-sm text-slate-700 resize-none"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Room Invite Code Box -->
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-slate-500">
+            Room Code: <span id="lobbyRoomCode" class="font-mono font-extrabold text-slate-800 bg-slate-100 px-2 py-1 rounded">SKRB-842</span>
+          </div>
+          <button id="copyInviteBtn" type="button" class="btn-skribbl-blue px-4 py-2 rounded-xl font-bold text-sm cursor-pointer flex items-center gap-1.5">
+            <i class="fa-solid fa-link"></i> Copy Invite
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- =====================================================================
+       SCREEN 2: MAIN GAME ARENA
+       ===================================================================== -->
+  <div id="gameScreen" class="hidden min-h-screen flex flex-col max-w-[1400px] mx-auto p-2 sm:p-3 gap-2 sm:gap-3">
+    
+    <!-- Top Header Bar -->
+    <header class="bg-white rounded-2xl shadow-lg px-3 sm:px-5 py-2.5 flex items-center justify-between border-b-4 border-slate-200">
+      <!-- Left: Timer & Round Info -->
+      <div class="flex items-center gap-3 sm:gap-4">
+        <div class="relative w-12 h-12 rounded-full bg-slate-100 border-4 border-blue-500 flex items-center justify-center shadow-inner">
+          <span id="timerDisplay" class="font-display font-bold text-xl text-slate-800">60</span>
+        </div>
+        <div>
+          <div id="roundDisplay" class="font-display font-bold text-base sm:text-lg text-slate-800 leading-tight">Round 1 of 3</div>
+          <div id="turnStatusText" class="text-xs font-extrabold text-blue-600 uppercase tracking-wide">Waiting...</div>
+        </div>
+      </div>
+
+      <!-- Center: Secret Word / Underscore Hints -->
+      <div class="flex flex-col items-center justify-center text-center px-2">
+        <div id="wordHintLabel" class="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-0.5">GUESS THIS WORD</div>
+        <div id="wordHintContainer" class="flex flex-wrap items-center justify-center min-h-[34px]">
+          <!-- Word slots rendered here -->
+        </div>
+      </div>
+
+      <!-- Right: Sound Toggle, Room Invite & Leave -->
+      <div class="flex items-center gap-2">
+        <button id="gameCopyRoomBtn" type="button" class="hidden sm:flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3 py-2 rounded-xl transition cursor-pointer" title="Copy Room Code">
+          <i class="fa-solid fa-share-nodes text-blue-500"></i> <span id="gameRoomBadge">SKRB-842</span>
+        </button>
+        <button id="muteToggleBtn" type="button" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer" title="Toggle Sound">
+          <i id="muteIcon" class="fa-solid fa-volume-high text-base"></i>
+        </button>
+        <button id="leaveGameBtn" type="button" class="w-10 h-10 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-600 flex items-center justify-center transition cursor-pointer" title="Leave Room">
+          <i class="fa-solid fa-right-from-bracket text-base"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Game Layout -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3 items-stretch">
+      
+      <!-- LEFT SIDEBAR: Player Scoreboard -->
+      <aside class="lg:col-span-3 order-2 lg:order-1 bg-white rounded-2xl shadow-lg p-2.5 border-b-4 border-slate-200 flex flex-col">
+        <div class="flex items-center justify-between px-2 pb-2 mb-1.5 border-b border-slate-100">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Players</span>
+          <span id="playerCountBadge" class="text-xs font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">4 Online</span>
+        </div>
+        <div id="scoreboardList" class="flex-1 space-y-1.5 overflow-y-auto max-h-[240px] lg:max-h-[560px] pr-1">
+          <!-- Player rows injected dynamically -->
+        </div>
+      </aside>
+
+      <!-- CENTER: Canvas & Drawing Toolbar -->
+      <main class="lg:col-span-6 order-1 lg:order-2 flex flex-col gap-2">
+        <!-- Canvas Wrapper -->
+        <div id="canvasWrapper" class="relative w-full aspect-[4/3] bg-white rounded-2xl shadow-xl overflow-hidden border-4 border-white">
+          <canvas id="drawingCanvas" class="w-full h-full block"></canvas>
+
+          <!-- Overlay 1: Word Choice Modal (When Human is Drawing) -->
+          <div id="wordChoiceOverlay" class="hidden absolute inset-0 bg-slate-900/75 backdrop-blur-sm flex flex-col items-center justify-center p-4 z-20 text-center">
+            <h3 class="font-display font-bold text-2xl sm:text-3xl text-white mb-1 drop-shadow">Choose a word to draw!</h3>
+            <p class="text-blue-200 text-xs sm:text-sm font-bold mb-5">Auto-selecting in <span id="wordChoiceTimer" class="text-amber-300 font-extrabold">12</span>s</p>
+            <div id="wordChoicesContainer" class="flex flex-wrap items-center justify-center gap-3 w-full max-w-md">
+              <!-- 3 word buttons injected here -->
+            </div>
+          </div>
+
+          <!-- Overlay 2: Bot Choosing Word Banner -->
+          <div id="botChoosingOverlay" class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 z-20 text-center">
+            <div id="choosingBotAvatar" class="w-20 h-20 mb-3 animate-bounce"></div>
+            <h3 id="choosingBotText" class="font-display font-bold text-xl sm:text-2xl text-white drop-shadow">DoodleKing is choosing a word...</h3>
+          </div>
+
+          <!-- Overlay 3: Turn / Round Summary Overlay -->
+          <div id="roundSummaryOverlay" class="hidden absolute inset-0 bg-slate-900/80 backdrop-blur-sm flex flex-col items-center justify-center p-4 z-20 text-center">
+            <div class="text-xs font-extrabold uppercase tracking-widest text-blue-300 mb-1">The word was</div>
+            <div id="summaryWordReveal" class="font-display font-bold text-3xl sm:text-4xl text-amber-300 uppercase tracking-wide mb-4 drop-shadow">PIZZA</div>
+            <div id="summaryScoresList" class="w-full max-w-xs bg-white/10 rounded-2xl p-3 space-y-2 text-left">
+              <!-- Turn points breakdown -->
+            </div>
+          </div>
+
+          <!-- Overlay 4: Final Game Podium -->
+          <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-md flex flex-col items-center justify-center p-4 z-30 text-center">
+            <h2 class="font-display font-bold text-3xl sm:text-4xl text-amber-300 mb-1 drop-shadow">Game Over!</h2>
+            <p class="text-blue-200 text-xs sm:text-sm font-bold mb-5">Final Podium Standings</p>
+
+            <!-- 3-Place Podium -->
+            <div id="podiumContainer" class="flex items-end justify-center gap-3 sm:gap-5 mb-6 w-full max-w-md">
+              <!-- Podium blocks rendered via JS -->
+            </div>
+
+            <div class="flex items-center gap-3">
+              <button id="playAgainBtn" type="button" class="btn-skribbl-green px-6 py-3 rounded-2xl font-display font-bold text-lg cursor-pointer flex items-center gap-2">
+                <i class="fa-solid fa-rotate-right"></i> Play Again
+              </button>
+              <button id="backToLobbyBtn" type="button" class="btn-skribbl-blue px-5 py-3 rounded-2xl font-display font-bold text-lg cursor-pointer">
+                Lobby
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drawing Tools Bar (Visible when Human is Drawing) -->
+        <div id="drawingToolbar" class="bg-white rounded-2xl shadow-lg p-2.5 border-b-4 border-slate-200 flex flex-wrap items-center justify-between gap-2 transition-opacity">
+          <!-- Active Color + 22 Color Swatches -->
+          <div class="flex items-center gap-2">
+            <div id="activeColorPreview" class="w-10 h-10 rounded-xl border-2 border-slate-300 shadow-inner shrink-0" style="background-color: #000000;" title="Current Color"></div>
+            <div id="colorPaletteGrid" class="grid grid-cols-11 gap-1">
+              <!-- 22 swatches injected via JS -->
+            </div>
+          </div>
+
+          <!-- Brush Sizes & Actions -->
+          <div class="flex items-center gap-1.5 ml-auto">
+            <!-- Brush Sizes -->
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl gap-1">
+              <button type="button" data-size="3" class="brush-size-btn w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white transition cursor-pointer" title="Small Brush">
+                <span class="w-1.5 h-1.5 rounded-full bg-slate-800"></span>
+              </button>
+              <button type="button" data-size="7" class="brush-size-btn w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center hover:bg-white transition cursor-pointer" title="Medium Brush">
+                <span class="w-3 h-3 rounded-full bg-slate-800"></span>
+              </button>
+              <button type="button" data-size="14" class="brush-size-btn w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white transition cursor-pointer" title="Large Brush">
+                <span class="w-4 h-4 rounded-full bg-slate-800"></span>
+              </button>
+              <button type="button" data-size="24" class="brush-size-btn w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white transition cursor-pointer" title="Extra Large Brush">
+                <span class="w-5 h-5 rounded-full bg-slate-800"></span>
+              </button>
+            </div>
+
+            <!-- Tools: Brush, Fill, Eraser, Undo, Clear -->
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl gap-1">
+              <button id="toolBrushBtn" type="button" class="tool-btn w-9 h-9 rounded-lg bg-blue-500 text-white shadow-sm flex items-center justify-center transition cursor-pointer" title="Brush (B)">
+                <i class="fa-solid fa-paintbrush"></i>
+              </button>
+              <button id="toolFillBtn" type="button" class="tool-btn w-9 h-9 rounded-lg text-slate-700 hover:bg-white flex items-center justify-center transition cursor-pointer" title="Fill Bucket (F)">
+                <i class="fa-solid fa-fill-drip"></i>
+              </button>
+              <button id="toolEraserBtn" type="button" class="tool-btn w-9 h-9 rounded-lg text-slate-700 hover:bg-white flex items-center justify-center transition cursor-pointer" title="Eraser (E)">
+                <i class="fa-solid fa-eraser"></i>
+              </button>
+              <button id="toolUndoBtn" type="button" class="w-9 h-9 rounded-lg text-slate-700 hover:bg-white flex items-center justify-center transition cursor-pointer" title="Undo (Ctrl+Z)">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+              <button id="toolClearBtn" type="button" class="w-9 h-9 rounded-lg text-rose-600 hover:bg-rose-100 flex items-center justify-center transition cursor-pointer" title="Clear Canvas">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT SIDEBAR: Live Chat & Guessing Feed -->
+      <aside class="lg:col-span-3 order-3 bg-white rounded-2xl shadow-lg p-2.5 border-b-4 border-slate-200 flex flex-col h-[320px] lg:h-auto">
+        <div class="flex items-center justify-between px-2 pb-2 mb-1.5 border-b border-slate-100">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Chat &amp; Guesses</span>
+          <i class="fa-solid fa-comments text-slate-300"></i>
+        </div>
+
+        <!-- Chat Messages List -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto space-y-1 px-1 py-1 text-sm font-semibold">
+          <!-- Messages appended here -->
+        </div>
+
+        <!-- Guess Input Form -->
+        <form id="chatForm" class="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5">
+          <input 
+            id="chatInput" 
+            type="text" 
+            autocomplete="off" 
+            maxlength="48"
+            placeholder="Type your guess here..." 
+            class="flex-1 px-3 py-2 rounded-xl bg-slate-100 border-2 border-transparent focus:border-blue-500 focus:bg-white focus:outline-none text-sm font-bold text-slate-800 transition"
+          />
+          <button type="submit" class="w-10 h-10 rounded-xl bg-blue-500 hover:bg-blue-600 text-white flex items-center justify-center shrink-0 transition cursor-pointer">
+            <i class="fa-solid fa-paper-plane text-sm"></i>
+          </button>
+        </form>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       JAVASCRIPT: GAME ENGINE, BOT AI, VECTOR DRAWINGS, AUDIO & CANVAS
+       ===================================================================== -->
+  <script>
+    /**
+     * -----------------------------------------------------------------------
+     * 1. SOUND EFFECTS ENGINE (Web Audio API - Zero External Dependencies)
+     * -----------------------------------------------------------------------
+     */
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type, duration, delay = 0, gainVal = 0.14) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      playCorrectGuess() {
+        this.playTone(523.25, 'triangle', 0.14, 0, 0.18);    // C5
+        this.playTone(659.25, 'triangle', 0.14, 0.09, 0.18); // E5
+        this.playTone(783.99, 'triangle', 0.28, 0.18, 0.22); // G5
+      }
+
+      playCloseGuess() {
+        this.playTone(440, 'sine', 0.12, 0, 0.12);
+        this.playTone(493.88, 'sine', 0.16, 0.1, 0.12);
+      }
+
+      playTurnStart() {
+        this.playTone(392.00, 'sine', 0.12, 0, 0.14);
+        this.playTone(523.25, 'sine', 0.22, 0.1, 0.16);
+      }
+
+      playTick() {
+        this.playTone(880, 'square', 0.04, 0, 0.05);
+      }
+
+      playHintPop() {
+        this.playTone(620, 'sine', 0.08, 0, 0.07);
+      }
+
+      playGameOver() {
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((n, idx) => {
+          this.playTone(n, 'triangle', 0.28, idx * 0.13, 0.2);
+        });
+      }
+    }
+
+    const sfx = new SoundFX();
+
+    /**
+     * -----------------------------------------------------------------------
+     * 2. AVATAR BUILDER & SVG GENERATOR
+     * -----------------------------------------------------------------------
+     */
+    const AVATAR_CONFIG = {
+      colors: ['#ff595e', '#ff924c', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#f15bb5', '#00bbf9', '#00f5d4', '#9b5de5'],
+      eyes: ['normal', 'happy', 'cool', 'wink', 'wide', 'sleepy'],
+      mouths: ['smile', 'grin', 'surprised', 'cat', 'tongue', 'mustache'],
+      hats: ['none', 'crown', 'cap', 'horns', 'halo', 'antenna']
+    };
+
+    const userAvatar = {
+      color: 4,
+      eyes: 0,
+      mouth: 0,
+      hat: 0
+    };
+
+    function renderAvatarSVG(av) {
+      const fill = AVATAR_CONFIG.colors[av.color % AVATAR_CONFIG.colors.length];
+      const eyeType = AVATAR_CONFIG.eyes[av.eyes % AVATAR_CONFIG.eyes.length];
+      const mouthType = AVATAR_CONFIG.mouths[av.mouth % AVATAR_CONFIG.mouths.length];
+      const hatType = AVATAR_CONFIG.hats[av.hat % AVATAR_CONFIG.hats.length];
+
+      let eyesSVG = '';
+      if (eyeType === 'normal') {
+        eyesSVG = `<circle cx="38" cy="52" r="5.5" fill="#1e293b"/><circle cx="62" cy="52" r="5.5" fill="#1e293b"/><circle cx="39.5" cy="50.5" r="1.8" fill="#fff"/><circle cx="63.5" cy="50.5" r="1.8" fill="#fff"/>`;
+      } else if (eyeType === 'happy') {
+        eyesSVG = `<path d="M32 54 Q38 45 44 54" stroke="#1e293b" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M56 54 Q62 45 68 54" stroke="#1e293b" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+      } else if (eyeType === 'cool') {
+        eyesSVG = `<rect x="27" y="45" width="20" height="12" rx="3" fill="#0f172a"/><rect x="53" y="45" width="20" height="12" rx="3" fill="#0f172a"/><line x1="47" y1="49" x2="53" y2="49" stroke="#0f172a" stroke-width="3"/><line x1="30" y1="48" x2="36" y2="54" stroke="#38bdf8" stroke-width="2"/>`;
+      } else if (eyeType === 'wink') {
+        eyesSVG = `<circle cx="38" cy="52" r="5.5" fill="#1e293b"/><circle cx="39.5" cy="50.5" r="1.8" fill="#fff"/><path d="M56 52 L68 52" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>`;
+      } else if (eyeType === 'wide') {
+        eyesSVG = `<circle cx="38" cy="52" r="8" fill="#fff" stroke="#1e293b" stroke-width="2.5"/><circle cx="62" cy="52" r="8" fill="#fff" stroke="#1e293b" stroke-width="2.5"/><circle cx="38" cy="52" r="3.5" fill="#1e293b"/><circle cx="62" cy="52" r="3.5" fill="#1e293b"/>`;
+      } else {
+        eyesSVG = `<path d="M32 52 Q38 57 44 52" stroke="#1e293b" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M56 52 Q62 57 68 52" stroke="#1e293b" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+      }
+
+      let mouthSVG = '';
+      if (mouthType === 'smile') {
+        mouthSVG = `<path d="M38 68 Q50 78 62 68" stroke="#1e293b" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+      } else if (mouthType === 'grin') {
+        mouthSVG = `<path d="M36 66 Q50 82 64 66 Z" fill="#ffffff" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/>`;
+      } else if (mouthType === 'surprised') {
+        mouthSVG = `<circle cx="50" cy="71" r="6.5" fill="#1e293b"/>`;
+      } else if (mouthType === 'cat') {
+        mouthSVG = `<path d="M39 69 Q44.5 75 50 69 Q55.5 75 61 69" stroke="#1e293b" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+      } else if (mouthType === 'tongue') {
+        mouthSVG = `<path d="M38 67 Q50 76 62 67" stroke="#1e293b" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M46 71 Q50 82 54 71 Z" fill="#fb7185" stroke="#1e293b" stroke-width="2"/>`;
+      } else {
+        mouthSVG = `<path d="M34 69 Q42 63 50 68 Q58 63 66 69 Q58 73 50 69 Q42 73 34 69 Z" fill="#334155"/>`;
+      }
+
+      let hatSVG = '';
+      if (hatType === 'crown') {
+        hatSVG = `<polygon points="30,24 35,10 44,19 50,7 56,19 65,10 70,24" fill="#facc15" stroke="#ca8a04" stroke-width="2.5" stroke-linejoin="round"/>`;
+      } else if (hatType === 'cap') {
+        hatSVG = `<path d="M28 28 Q50 10 72 28 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/><rect x="46" y="24" width="32" height="5" rx="2.5" fill="#dc2626"/>`;
+      } else if (hatType === 'horns') {
+        hatSVG = `<path d="M32 27 Q22 14 28 8 Q35 16 38 24 Z" fill="#f8fafc" stroke="#475569" stroke-width="2"/><path d="M68 27 Q78 14 72 8 Q65 16 62 24 Z" fill="#f8fafc" stroke="#475569" stroke-width="2"/>`;
+      } else if (hatType === 'halo') {
+        hatSVG = `<ellipse cx="50" cy="12" rx="18" ry="5" fill="none" stroke="#fde047" stroke-width="3.5"/>`;
+      } else if (hatType === 'antenna') {
+        hatSVG = `<line x1="50" y1="22" x2="50" y2="8" stroke="#334155" stroke-width="3"/><circle cx="50" cy="7" r="4.5" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/>`;
+      }
+
+      return `
+        <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+          <!-- Body Blob -->
+          <circle cx="50" cy="56" r="34" fill="${fill}" stroke="#1e293b" stroke-width="3.5"/>
+          <!-- Subtle Highlight -->
+          <ellipse cx="38" cy="36" rx="9" ry="5" transform="rotate(-25 38 36)" fill="rgba(255,255,255,0.32)"/>
+          ${hatSVG}
+          ${eyesSVG}
+          ${mouthSVG}
+        </svg>
+      `;
+    }
+
+    function updateLobbyAvatarPreview() {
+      document.getElementById('lobbyAvatarPreview').innerHTML = renderAvatarSVG(userAvatar);
+    }
+
+    window.cycleAvatar = function(part, dir) {
+      const arr = AVATAR_CONFIG[part + 's'];
+      userAvatar[part] = (userAvatar[part] + dir + arr.length) % arr.length;
+      updateLobbyAvatarPreview();
+    };
+
+    document.getElementById('randomizeAvatarBtn').addEventListener('click', () => {
+      userAvatar.color = Math.floor(Math.random() * AVATAR_CONFIG.colors.length);
+      userAvatar.eyes = Math.floor(Math.random() * AVATAR_CONFIG.eyes.length);
+      userAvatar.mouth = Math.floor(Math.random() * AVATAR_CONFIG.mouths.length);
+      userAvatar.hat = Math.floor(Math.random() * AVATAR_CONFIG.hats.length);
+      updateLobbyAvatarPreview();
+    });
+
+    /**
+     * -----------------------------------------------------------------------
+     * 3. WORD DICTIONARY & PROCEDURAL VECTOR DRAWING LIBRARY (40+ SKETCHES!)
+     * -----------------------------------------------------------------------
+     * Coordinates are normalized [0..1] on a 4:3 canvas so bots draw clear,
+     * recognizable, multi-color step-by-step illustrations!
+     */
+    const VECTOR_SKETCHES = {
+      sun: [
+        { color: '#facc15', size: 12, points: circlePts(0.5, 0.48, 0.16, 28) },
+        { color: '#fb923c', size: 8, points: [[0.5, 0.25], [0.5, 0.14]] },
+        { color: '#fb923c', size: 8, points: [[0.5, 0.71], [0.5, 0.82]] },
+        { color: '#fb923c', size: 8, points: [[0.32, 0.48], [0.22, 0.48]] },
+        { color: '#fb923c', size: 8, points: [[0.68, 0.48], [0.78, 0.48]] },
+        { color: '#fb923c', size: 8, points: [[0.37, 0.32], [0.29, 0.22]] },
+        { color: '#fb923c', size: 8, points: [[0.63, 0.32], [0.71, 0.22]] },
+        { color: '#fb923c', size: 8, points: [[0.37, 0.64], [0.29, 0.74]] },
+        { color: '#fb923c', size: 8, points: [[0.63, 0.64], [0.71, 0.74]] },
+        { color: '#000000', size: 5, points: [[0.45, 0.45], [0.45, 0.46]] },
+        { color: '#000000', size: 5, points: [[0.55, 0.45], [0.55, 0.46]] },
+        { color: '#000000', size: 4, points: arcPts(0.5, 0.50, 0.07, 0.15 * Math.PI, 0.85 * Math.PI, 12) }
+      ],
+      house: [
+        { color: '#2563eb', size: 8, points: [[0.32, 0.46], [0.32, 0.80], [0.68, 0.80], [0.68, 0.46]] },
+        { color: '#dc2626', size: 9, points: [[0.27, 0.46], [0.50, 0.20], [0.73, 0.46], [0.27, 0.46]] },
+        { color: '#78350f', size: 8, points: [[0.46, 0.80], [0.46, 0.60], [0.54, 0.60], [0.54, 0.80]] },
+        { color: '#38bdf8', size: 6, points: [[0.36, 0.54], [0.42, 0.54], [0.42, 0.62], [0.36, 0.62], [0.36, 0.54]] },
+        { color: '#38bdf8', size: 6, points: [[0.58, 0.54], [0.64, 0.54], [0.64, 0.62], [0.58, 0.62], [0.58, 0.54]] },
+        { color: '#64748b', size: 7, points: [[0.60, 0.33], [0.60, 0.21], [0.65, 0.21], [0.65, 0.38]] }
+      ],
+      tree: [
+        { color: '#78350f', size: 14, points: [[0.47, 0.84], [0.48, 0.52]] },
+        { color: '#78350f', size: 14, points: [[0.53, 0.84], [0.52, 0.52]] },
+        { color: '#16a34a', size: 16, points: circlePts(0.50, 0.36, 0.17, 24) },
+        { color: '#22c55e', size: 14, points: circlePts(0.39, 0.43, 0.12, 20) },
+        { color: '#22c55e', size: 14, points: circlePts(0.61, 0.43, 0.12, 20) },
+        { color: '#ef4444', size: 8, points: [[0.44, 0.34], [0.44, 0.35]] },
+        { color: '#ef4444', size: 8, points: [[0.57, 0.40], [0.57, 0.41]] },
+        { color: '#ef4444', size: 8, points: [[0.49, 0.45], [0.49, 0.46]] }
+      ],
+      apple: [
+        { color: '#dc2626', size: 11, points: arcPts(0.45, 0.54, 0.17, 0.4 * Math.PI, 1.65 * Math.PI, 18) },
+        { color: '#dc2626', size: 11, points: arcPts(0.55, 0.54, 0.17, -0.65 * Math.PI, 0.6 * Math.PI, 18) },
+        { color: '#78350f', size: 7, points: [[0.50, 0.37], [0.52, 0.24]] },
+        { color: '#16a34a', size: 8, points: [[0.52, 0.28], [0.62, 0.23], [0.58, 0.32], [0.52, 0.28]] }
+      ],
+      pizza: [
+        { color: '#f59e0b', size: 10, points: [[0.32, 0.26], [0.68, 0.26], [0.50, 0.80], [0.32, 0.26]] },
+        { color: '#d97706', size: 14, points: [[0.31, 0.25], [0.69, 0.25]] },
+        { color: '#dc2626', size: 10, points: [[0.45, 0.38], [0.45, 0.39]] },
+        { color: '#dc2626', size: 10, points: [[0.56, 0.40], [0.56, 0.41]] },
+        { color: '#dc2626', size: 10, points: [[0.50, 0.55], [0.50, 0.56]] },
+        { color: '#16a34a', size: 6, points: [[0.43, 0.48], [0.46, 0.50]] },
+        { color: '#16a34a', size: 6, points: [[0.55, 0.50], [0.58, 0.48]] }
+      ],
+      car: [
+        { color: '#ef4444', size: 9, points: [[0.20, 0.62], [0.20, 0.48], [0.32, 0.48], [0.40, 0.33], [0.64, 0.33], [0.72, 0.48], [0.82, 0.48], [0.82, 0.62], [0.20, 0.62]] },
+        { color: '#38bdf8', size: 6, points: [[0.36, 0.46], [0.42, 0.36], [0.50, 0.36], [0.50, 0.46], [0.36, 0.46]] },
+        { color: '#38bdf8', size: 6, points: [[0.54, 0.46], [0.54, 0.36], [0.62, 0.36], [0.68, 0.46], [0.54, 0.46]] },
+        { color: '#0f172a', size: 10, points: circlePts(0.33, 0.64, 0.075, 20) },
+        { color: '#0f172a', size: 10, points: circlePts(0.68, 0.64, 0.075, 20) }
+      ],
+      cat: [
+        { color: '#334155', size: 8, points: circlePts(0.50, 0.54, 0.21, 28) },
+        { color: '#334155', size: 8, points: [[0.33, 0.40], [0.31, 0.20], [0.44, 0.33]] },
+        { color: '#334155', size: 8, points: [[0.67, 0.40], [0.69, 0.20], [0.56, 0.33]] },
+        { color: '#16a34a', size: 7, points: [[0.42, 0.49], [0.42, 0.50]] },
+        { color: '#16a34a', size: 7, points: [[0.58, 0.49], [0.58, 0.50]] },
+        { color: '#f43f5e', size: 7, points: [[0.48, 0.57], [0.52, 0.57], [0.50, 0.60], [0.48, 0.57]] },
+        { color: '#000000', size: 4, points: [[0.22, 0.54], [0.36, 0.56]] },
+        { color: '#000000', size: 4, points: [[0.22, 0.61], [0.36, 0.60]] },
+        { color: '#000000', size: 4, points: [[0.78, 0.54], [0.64, 0.56]] },
+        { color: '#000000', size: 4, points: [[0.78, 0.61], [0.64, 0.60]] }
+      ],
+      fish: [
+        { color: '#f97316', size: 9, points: arcPts(0.46, 0.50, 0.19, -0.8 * Math.PI, 0.8 * Math.PI, 22) },
+        { color: '#f97316', size: 9, points: [[0.62, 0.43], [0.78, 0.33], [0.78, 0.67], [0.62, 0.57]] },
+        { color: '#000000', size: 7, points: [[0.34, 0.46], [0.34, 0.47]] },
+        { color: '#38bdf8', size: 6, points: circlePts(0.22, 0.36, 0.03, 12) },
+        { color: '#38bdf8', size: 6, points: circlePts(0.18, 0.25, 0.04, 12) }
+      ],
+      flower: [
+        { color: '#16a34a', size: 8, points: [[0.50, 0.52], [0.50, 0.86]] },
+        { color: '#16a34a', size: 7, points: [[0.50, 0.70], [0.62, 0.63], [0.56, 0.73]] },
+        { color: '#ec4899', size: 11, points: circlePts(0.50, 0.32, 0.08, 16) },
+        { color: '#ec4899', size: 11, points: circlePts(0.62, 0.42, 0.08, 16) },
+        { color: '#ec4899', size: 11, points: circlePts(0.38, 0.42, 0.08, 16) },
+        { color: '#ec4899', size: 11, points: circlePts(0.43, 0.53, 0.08, 16) },
+        { color: '#ec4899', size: 11, points: circlePts(0.57, 0.53, 0.08, 16) },
+        { color: '#facc15', size: 14, points: circlePts(0.50, 0.43, 0.06, 16) }
+      ],
+      boat: [
+        { color: '#78350f', size: 10, points: [[0.24, 0.62], [0.76, 0.62], [0.66, 0.78], [0.34, 0.78], [0.24, 0.62]] },
+        { color: '#000000', size: 7, points: [[0.50, 0.62], [0.50, 0.22]] },
+        { color: '#ef4444', size: 9, points: [[0.50, 0.24], [0.72, 0.54], [0.50, 0.54]] },
+        { color: '#2563eb', size: 6, points: [[0.14, 0.82], [0.32, 0.79], [0.50, 0.83], [0.68, 0.79], [0.86, 0.82]] }
+      ],
+      snowman: [
+        { color: '#38bdf8', size: 8, points: circlePts(0.50, 0.72, 0.14, 24) },
+        { color: '#38bdf8', size: 8, points: circlePts(0.50, 0.49, 0.10, 22) },
+        { color: '#38bdf8', size: 8, points: circlePts(0.50, 0.31, 0.075, 20) },
+        { color: '#000000', size: 6, points: [[0.47, 0.29], [0.47, 0.30]] },
+        { color: '#000000', size: 6, points: [[0.53, 0.29], [0.53, 0.30]] },
+        { color: '#f97316', size: 6, points: [[0.50, 0.32], [0.59, 0.33]] },
+        { color: '#78350f', size: 5, points: [[0.40, 0.48], [0.26, 0.40]] },
+        { color: '#78350f', size: 5, points: [[0.60, 0.48], [0.74, 0.40]] }
+      ],
+      clock: [
+        { color: '#1e293b', size: 10, points: circlePts(0.50, 0.50, 0.28, 32) },
+        { color: '#ef4444', size: 7, points: [[0.50, 0.50], [0.50, 0.29]] },
+        { color: '#1e293b', size: 7, points: [[0.50, 0.50], [0.65, 0.50]] },
+        { color: '#000000', size: 9, points: [[0.50, 0.50], [0.50, 0.51]] }
+      ],
+      crown: [
+        { color: '#eab308', size: 10, points: [[0.24, 0.70], [0.20, 0.34], [0.37, 0.52], [0.50, 0.26], [0.63, 0.52], [0.80, 0.34], [0.76, 0.70], [0.24, 0.70]] },
+        { color: '#ef4444', size: 9, points: [[0.50, 0.58], [0.50, 0.59]] },
+        { color: '#3b82f6', size: 8, points: [[0.34, 0.60], [0.34, 0.61]] },
+        { color: '#22c55e', size: 8, points: [[0.66, 0.60], [0.66, 0.61]] }
+      ],
+      rocket: [
+        { color: '#64748b', size: 9, points: [[0.42, 0.66], [0.42, 0.34], [0.50, 0.16], [0.58, 0.34], [0.58, 0.66], [0.42, 0.66]] },
+        { color: '#ef4444', size: 9, points: [[0.42, 0.54], [0.31, 0.70], [0.42, 0.66]] },
+        { color: '#ef4444', size: 9, points: [[0.58, 0.54], [0.69, 0.70], [0.58, 0.66]] },
+        { color: '#38bdf8', size: 8, points: circlePts(0.50, 0.40, 0.045, 16) },
+        { color: '#f97316', size: 10, points: [[0.45, 0.68], [0.50, 0.85], [0.55, 0.68]] }
+      ],
+      umbrella: [
+        { color: '#8b5cf6', size: 10, points: arcPts(0.50, 0.48, 0.24, Math.PI, 2 * Math.PI, 24) },
+        { color: '#8b5cf6', size: 9, points: [[0.26, 0.48], [0.74, 0.48]] },
+        { color: '#78350f', size: 7, points: [[0.50, 0.48], [0.50, 0.78], [0.44, 0.82], [0.41, 0.77]] }
+      ],
+      heart: [
+        { color: '#ef4444', size: 12, points: [
+          [0.50, 0.78], [0.26, 0.50], [0.26, 0.34], [0.38, 0.26], [0.50, 0.38],
+          [0.62, 0.26], [0.74, 0.34], [0.74, 0.50], [0.50, 0.78]
+        ]}
+      ],
+      star: [
+        { color: '#eab308', size: 10, points: [
+          [0.50, 0.16], [0.58, 0.40], [0.82, 0.40], [0.63, 0.55], [0.70, 0.80],
+          [0.50, 0.65], [0.30, 0.80], [0.37, 0.55], [0.18, 0.40], [0.42, 0.40], [0.50, 0.16]
+        ]}
+      ],
+      mountain: [
+        { color: '#475569', size: 10, points: [[0.16, 0.78], [0.42, 0.26], [0.66, 0.78], [0.16, 0.78]] },
+        { color: '#64748b', size: 10, points: [[0.46, 0.78], [0.66, 0.36], [0.86, 0.78], [0.46, 0.78]] },
+        { color: '#38bdf8', size: 7, points: [[0.36, 0.38], [0.42, 0.34], [0.48, 0.38]] }
+      ],
+      guitar: [
+        { color: '#d97706', size: 10, points: circlePts(0.42, 0.64, 0.13, 22) },
+        { color: '#d97706', size: 10, points: circlePts(0.52, 0.50, 0.09, 20) },
+        { color: '#78350f', size: 8, points: [[0.57, 0.43], [0.76, 0.22]] },
+        { color: '#000000', size: 8, points: circlePts(0.45, 0.59, 0.035, 12) }
+      ],
+      sword: [
+        { color: '#94a3b8', size: 10, points: [[0.28, 0.72], [0.74, 0.22], [0.78, 0.26], [0.32, 0.76]] },
+        { color: '#eab308', size: 10, points: [[0.24, 0.62], [0.40, 0.78]] },
+        { color: '#78350f', size: 10, points: [[0.30, 0.70], [0.20, 0.82]] }
+      ],
+      icecream: [
+        { color: '#d97706', size: 9, points: [[0.40, 0.48], [0.60, 0.48], [0.50, 0.84], [0.40, 0.48]] },
+        { color: '#f472b6', size: 12, points: circlePts(0.50, 0.40, 0.11, 20) },
+        { color: '#ef4444', size: 9, points: [[0.50, 0.27], [0.50, 0.28]] }
+      ],
+      snowman: [
+        { color: '#2563eb', size: 8, points: circlePts(0.50, 0.72, 0.14, 22) },
+        { color: '#2563eb', size: 8, points: circlePts(0.50, 0.49, 0.10, 20) },
+        { color: '#2563eb', size: 8, points: circlePts(0.50, 0.31, 0.075, 18) },
+        { color: '#000000', size: 6, points: [[0.47, 0.29], [0.47, 0.30]] },
+        { color: '#000000', size: 6, points: [[0.53, 0.29], [0.53, 0.30]] },
+        { color: '#f97316', size: 6, points: [[0.50, 0.32], [0.60, 0.33]] }
+      ],
+      bicycle: [
+        { color: '#0f172a', size: 8, points: circlePts(0.30, 0.66, 0.11, 22) },
+        { color: '#0f172a', size: 8, points: circlePts(0.70, 0.66, 0.11, 22) },
+        { color: '#ef4444', size: 7, points: [[0.30, 0.66], [0.47, 0.48], [0.64, 0.48], [0.50, 0.66], [0.30, 0.66]] },
+        { color: '#ef4444', size: 7, points: [[0.70, 0.66], [0.61, 0.38], [0.68, 0.36]] }
+      ],
+      glasses: [
+        { color: '#0f172a', size: 9, points: circlePts(0.35, 0.52, 0.12, 22) },
+        { color: '#0f172a', size: 9, points: circlePts(0.65, 0.52, 0.12, 22) },
+        { color: '#0f172a', size: 8, points: [[0.47, 0.52], [0.53, 0.52]] }
+      ],
+      key: [
+        { color: '#eab308', size: 10, points: circlePts(0.32, 0.50, 0.11, 22) },
+        { color: '#eab308', size: 10, points: [[0.43, 0.50], [0.76, 0.50]] },
+        { color: '#eab308', size: 9, points: [[0.66, 0.50], [0.66, 0.62]] },
+        { color: '#eab308', size: 9, points: [[0.74, 0.50], [0.74, 0.62]] }
+      ],
+      banana: [
+        { color: '#facc15', size: 14, points: arcPts(0.44, 0.42, 0.28, 0.12 * Math.PI, 0.85 * Math.PI, 20) },
+        { color: '#78350f', size: 7, points: [[0.68, 0.51], [0.71, 0.48]] }
+      ],
+      mushroom: [
+        { color: '#d97706', size: 12, points: [[0.45, 0.54], [0.45, 0.78], [0.55, 0.78], [0.55, 0.54]] },
+        { color: '#ef4444', size: 11, points: arcPts(0.50, 0.54, 0.21, Math.PI, 2 * Math.PI, 22) },
+        { color: '#ef4444', size: 10, points: [[0.29, 0.54], [0.71, 0.54]] }
+      ],
+      ghost: [
+        { color: '#475569', size: 8, points: [
+          [0.34, 0.76], [0.34, 0.42], ...arcPts(0.50, 0.42, 0.16, Math.PI, 2 * Math.PI, 16),
+          [0.66, 0.76], [0.58, 0.69], [0.50, 0.76], [0.42, 0.69], [0.34, 0.76]
+        ]},
+        { color: '#000000', size: 8, points: [[0.44, 0.42], [0.44, 0.43]] },
+        { color: '#000000', size: 8, points: [[0.56, 0.42], [0.56, 0.43]] }
+      ],
+      robot: [
+        { color: '#64748b', size: 9, points: [[0.32, 0.32], [0.68, 0.32], [0.68, 0.74], [0.32, 0.74], [0.32, 0.32]] },
+        { color: '#64748b', size: 7, points: [[0.50, 0.32], [0.50, 0.18]] },
+        { color: '#ef4444', size: 10, points: [[0.50, 0.16], [0.50, 0.17]] },
+        { color: '#38bdf8', size: 9, points: [[0.41, 0.45], [0.41, 0.46]] },
+        { color: '#38bdf8', size: 9, points: [[0.59, 0.45], [0.59, 0.46]] },
+        { color: '#0f172a', size: 7, points: [[0.40, 0.60], [0.60, 0.60]] }
+      ],
+      butterfly: [
+        { color: '#0f172a', size: 8, points: [[0.50, 0.32], [0.50, 0.72]] },
+        { color: '#a855f7', size: 10, points: circlePts(0.36, 0.44, 0.11, 20) },
+        { color: '#a855f7', size: 10, points: circlePts(0.64, 0.44, 0.11, 20) },
+        { color: '#ec4899', size: 9, points: circlePts(0.38, 0.61, 0.08, 18) },
+        { color: '#ec4899', size: 9, points: circlePts(0.62, 0.61, 0.08, 18) }
+      ],
+      camera: [
+        { color: '#1e293b', size: 9, points: [[0.24, 0.36], [0.76, 0.36], [0.76, 0.72], [0.24, 0.72], [0.24, 0.36]] },
+        { color: '#38bdf8', size: 9, points: circlePts(0.50, 0.54, 0.11, 22) },
+        { color: '#ef4444', size: 8, points: [[0.32, 0.31], [0.38, 0.31]] }
+      ],
+      cloud: [
+        { color: '#38bdf8', size: 11, points: arcPts(0.35, 0.54, 0.12, 0.5 * Math.PI, 1.7 * Math.PI, 16) },
+        { color: '#38bdf8', size: 11, points: arcPts(0.50, 0.44, 0.15, 0.9 * Math.PI, 2.1 * Math.PI, 18) },
+        { color: '#38bdf8', size: 11, points: arcPts(0.66, 0.54, 0.12, 1.3 * Math.PI, 2.5 * Math.PI, 16) },
+        { color: '#38bdf8', size: 11, points: [[0.35, 0.66], [0.66, 0.66]] }
+      ],
+      rainbow: [
+        { color: '#ef4444', size: 11, points: arcPts(0.50, 0.72, 0.32, Math.PI, 2 * Math.PI, 26) },
+        { color: '#f97316', size: 11, points: arcPts(0.50, 0.72, 0.27, Math.PI, 2 * Math.PI, 24) },
+        { color: '#eab308', size: 11, points: arcPts(0.50, 0.72, 0.22, Math.PI, 2 * Math.PI, 22) },
+        { color: '#22c55e', size: 11, points: arcPts(0.50, 0.72, 0.17, Math.PI, 2 * Math.PI, 20) },
+        { color: '#3b82f6', size: 11, points: arcPts(0.50, 0.72, 0.12, Math.PI, 2 * Math.PI, 18) }
+      ],
+      castle: [
+        { color: '#64748b', size: 9, points: [[0.24, 0.78], [0.24, 0.36], [0.34, 0.36], [0.34, 0.48], [0.66, 0.48], [0.66, 0.36], [0.76, 0.36], [0.76, 0.78], [0.24, 0.78]] },
+        { color: '#78350f', size: 9, points: [[0.44, 0.78], [0.44, 0.60], [0.56, 0.60], [0.56, 0.78]] },
+        { color: '#ef4444', size: 8, points: [[0.29, 0.36], [0.29, 0.22], [0.38, 0.26], [0.29, 0.30]] }
+      ],
+      lightning: [
+        { color: '#eab308', size: 11, points: [[0.56, 0.16], [0.36, 0.50], [0.52, 0.50], [0.42, 0.84], [0.66, 0.44], [0.48, 0.44], [0.56, 0.16]] }
+      ],
+      cactus: [
+        { color: '#16a34a', size: 14, points: [[0.50, 0.80], [0.50, 0.28]] },
+        { color: '#16a34a', size: 11, points: [[0.50, 0.54], [0.35, 0.54], [0.35, 0.38]] },
+        { color: '#16a34a', size: 11, points: [[0.50, 0.46], [0.65, 0.46], [0.65, 0.32]] }
+      ],
+      cupcake: [
+        { color: '#d97706', size: 9, points: [[0.34, 0.54], [0.66, 0.54], [0.60, 0.80], [0.40, 0.80], [0.34, 0.54]] },
+        { color: '#f472b6', size: 12, points: arcPts(0.50, 0.54, 0.18, Math.PI, 2 * Math.PI, 20) },
+        { color: '#ef4444', size: 9, points: [[0.50, 0.32], [0.50, 0.33]] }
+      ]
+    };
+
+    function circlePts(cx, cy, r, steps = 24) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        pts.push([cx + Math.cos(a) * r * 0.75, cy + Math.sin(a) * r]);
+      }
+      return pts;
+    }
+
+    function arcPts(cx, cy, r, startA, endA, steps = 16) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = startA + (i / steps) * (endA - startA);
+        pts.push([cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r]);
+      }
+      return pts;
+    }
+
+    // Complete 85+ Word Bank (Includes all vector sketch words + additional rich words)
+    const WORD_BANK = [
+      ...Object.keys(VECTOR_SKETCHES),
+      'airplane', 'anchor', 'backpack', 'balloon', 'basketball', 'beach', 'bear', 'bed',
+      'bridge', 'butterfly', 'candle', 'castle', 'chair', 'cheese', 'cherry', 'chicken',
+      'coffee', 'compass', 'cookie', 'cowboy', 'crab', 'diamond', 'dinosaur', 'dolphin',
+      'donut', 'dragon', 'drum', 'elephant', 'envelope', 'feather', 'fireworks', 'flamingo',
+      'giraffe', 'hamburger', 'hammer', 'helicopter', 'island', 'jellyfish', 'kangaroo',
+      'ladder', 'lighthouse', 'lion', 'magnet', 'microphone', 'moon', 'octopus', 'owl',
+      'paintbrush', 'palm tree', 'panda', 'penguin', 'pineapple', 'pirate', 'popcorn',
+      'pyramid', 'shark', 'skateboard', 'snail', 'snake', 'spaceship', 'spider', 'snowman',
+      'strawberry', 'submarine', 'sunglasses', 'telescope', 'tent', 'tiger', 'toothbrush',
+      'tornado', 'train', 'treasure', 'trophy', 'turtle', 'unicorn', 'volcano', 'watermelon',
+      'whale', 'windmill', 'wizard', 'zebra'
+    ];
+
+    // Fallback procedural doodle generator for custom words or words without explicit vector paths
+    function generateFallbackSketch(word) {
+      const strokes = [];
+      let hash = 0;
+      for (let i = 0; i < word.length; i++) hash = word.charCodeAt(i) + ((hash << 5) - hash);
+      const colors = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0f172a'];
+      const c1 = colors[Math.abs(hash) % colors.length];
+      const c2 = colors[Math.abs(hash >> 3) % colors.length];
+
+      strokes.push({ color: c1, size: 9, points: circlePts(0.5, 0.5, 0.22, 24) });
+      strokes.push({ color: c2, size: 7, points: [[0.35, 0.42], [0.65, 0.42], [0.50, 0.65], [0.35, 0.42]] });
+      strokes.push({ color: '#000000', size: 6, points: arcPts(0.5, 0.52, 0.11, 0.1 * Math.PI, 0.9 * Math.PI, 12) });
+      return strokes;
+    }
+
+    /**
+     * -----------------------------------------------------------------------
+     * 4. DRAWING CANVAS ENGINE (Smooth Strokes, Flood Fill, Undo, Responsive)
+     * -----------------------------------------------------------------------
+     */
+    const PALETTE_COLORS = [
+      '#ffffff', '#c1c1c1', '#ef130b', '#ff7100', '#ffe400', '#00cc00', '#00b2ff', '#231fd3', '#a300ba', '#d37caa', '#a0522d',
+      '#000000', '#4c4c4c', '#740b07', '#c23800', '#e8a200', '#005510', '#00569e', '#0e0865', '#550069', '#a75574', '#63300d'
+    ];
+
+    const canvas = document.getElementById('drawingCanvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    const drawState = {
+      color: '#000000',
+      size: 7,
+      tool: 'brush', // 'brush' | 'eraser' | 'fill'
+      isDrawing: false,
+      lastX: 0,
+      lastY: 0,
+      history: [], // ImageData snapshots for Undo
+      canDraw: false
+    };
+
+    function initPaletteUI() {
+      const grid = document.getElementById('colorPaletteGrid');
+      grid.innerHTML = '';
+      PALETTE_COLORS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-5 h-5 sm:w-6 sm:h-6 rounded-md border border-slate-300 hover:scale-110 transition cursor-pointer';
+        btn.style.backgroundColor = hex;
+        btn.title = hex;
+        btn.addEventListener('click', () => {
+          drawState.color = hex;
+          if (drawState.tool === 'eraser') setTool('brush');
+          document.getElementById('activeColorPreview').style.backgroundColor = hex;
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function setTool(toolName) {
+      drawState.tool = toolName;
+      document.querySelectorAll('.tool-btn').forEach(b => {
+        b.classList.remove('bg-blue-500', 'text-white', 'shadow-sm');
+        b.classList.add('text-slate-700');
+      });
+      const map = { brush: 'toolBrushBtn', fill: 'toolFillBtn', eraser: 'toolEraserBtn' };
+      const activeBtn = document.getElementById(map[toolName]);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-blue-500', 'text-white', 'shadow-sm');
+        activeBtn.classList.remove('text-slate-700');
+      }
+    }
+
+    document.querySelectorAll('.brush-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        drawState.size = parseInt(btn.dataset.size, 10);
+        document.querySelectorAll('.brush-size-btn').forEach(b => b.classList.remove('bg-white', 'shadow-sm'));
+        btn.classList.add('bg-white', 'shadow-sm');
+      });
+    });
+
+    document.getElementById('toolBrushBtn').addEventListener('click', () => setTool('brush'));
+    document.getElementById('toolFillBtn').addEventListener('click', () => setTool('fill'));
+    document.getElementById('toolEraserBtn').addEventListener('click', () => setTool('eraser'));
+    document.getElementById('toolUndoBtn').addEventListener('click', () => {
+      if (!drawState.canDraw) return;
+      undoCanvas();
+    });
+    document.getElementById('toolClearBtn').addEventListener('click', () => {
+      if (!drawState.canDraw) return;
+      saveCanvasSnapshot();
+      clearCanvasWhite();
+    });
+
+    function resizeCanvasPreserve() {
+      const wrapper = document.getElementById('canvasWrapper');
+      const rect = wrapper.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      // Save current content before resizing
+      let tempCanvas = null;
+      if (canvas.width > 0 && canvas.height > 0) {
+        tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+        tempCanvas.getContext('2d').drawImage(canvas, 0, 0);
+      }
+
+      canvas.width = Math.floor(rect.width);
+      canvas.height = Math.floor(rect.height);
+      clearCanvasWhite();
+
+      if (tempCanvas) {
+        ctx.drawImage(tempCanvas, 0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function clearCanvasWhite() {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function saveCanvasSnapshot() {
+      if (canvas.width === 0 || canvas.height === 0) return;
+      if (drawState.history.length > 25) drawState.history.shift();
+      drawState.history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    }
+
+    function undoCanvas() {
+      if (drawState.history.length === 0) return;
+      const last = drawState.history.pop();
+      ctx.putImageData(last, 0, 0);
+    }
+
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    function drawSegment(x1, y1, x2, y2, color, size) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Fast Scanline / Queue BFS Flood Fill
+    function floodFill(startX, startY, fillHex) {
+      const x0 = Math.floor(startX);
+      const y0 = Math.floor(startY);
+      const w = canvas.width;
+      const h = canvas.height;
+      if (x0 < 0 || x0 >= w || y0 < 0 || y0 >= h) return;
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+
+      const targetIdx = (y0 * w + x0) * 4;
+      const tR = data[targetIdx];
+      const tG = data[targetIdx + 1];
+      const tB = data[targetIdx + 2];
+
+      const fR = parseInt(fillHex.slice(1, 3), 16);
+      const fG = parseInt(fillHex.slice(3, 5), 16);
+      const fB = parseInt(fillHex.slice(5, 7), 16);
+
+      if (Math.abs(tR - fR) < 5 && Math.abs(tG - fG) < 5 && Math.abs(tB - fB) < 5) return;
+
+      const visited = new Uint8Array(w * h);
+      const queue = new Int32Array(w * h);
+      let head = 0;
+      let tail = 0;
+
+      queue[tail++] = y0 * w + x0;
+      visited[y0 * w + x0] = 1;
+
+      const tolerance = 32;
+      const matches = (pos) => {
+        const idx = pos * 4;
+        return (
+          Math.abs(data[idx] - tR) <= tolerance &&
+          Math.abs(data[idx + 1] - tG) <= tolerance &&
+          Math.abs(data[idx + 2] - tB) <= tolerance
+        );
+      };
+
+      while (head < tail) {
+        const pos = queue[head++];
+        const idx = pos * 4;
+        data[idx] = fR;
+        data[idx + 1] = fG;
+        data[idx + 2] = fB;
+        data[idx + 3] = 255;
+
+        const px = pos % w;
+        const py = (pos - px) / w;
+
+        if (px > 0) {
+          const left = pos - 1;
+          if (!visited[left] && matches(left)) { visited[left] = 1; queue[tail++] = left; }
+        }
+        if (px < w - 1) {
+          const right = pos + 1;
+          if (!visited[right] && matches(right)) { visited[right] = 1; queue[tail++] = right; }
+        }
+        if (py > 0) {
+          const up = pos - w;
+          if (!visited[up] && matches(up)) { visited[up] = 1; queue[tail++] = up; }
+        }
+        if (py < h - 1) {
+          const down = pos + w;
+          if (!visited[down] && matches(down)) { visited[down] = 1; queue[tail++] = down; }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function handlePointerDown(e) {
+      if (!drawState.canDraw) return;
+      e.preventDefault();
+      const { x, y } = getCanvasCoords(e);
+
+      saveCanvasSnapshot();
+
+      if (drawState.tool === 'fill') {
+        floodFill(x, y, drawState.color);
+        return;
+      }
+
+      drawState.isDrawing = true;
+      drawState.lastX = x;
+      drawState.lastY = y;
+      const strokeColor = drawState.tool === 'eraser' ? '#ffffff' : drawState.color;
+      drawSegment(x, y, x + 0.1, y + 0.1, strokeColor, drawState.size);
+    }
+
+    function handlePointerMove(e) {
+      if (!drawState.canDraw || !drawState.isDrawing) return;
+      e.preventDefault();
+      const { x, y } = getCanvasCoords(e);
+      const strokeColor = drawState.tool === 'eraser' ? '#ffffff' : drawState.color;
+      drawSegment(drawState.lastX, drawState.lastY, x, y, strokeColor, drawState.size);
+      drawState.lastX = x;
+      drawState.lastY = y;
+    }
+
+    function handlePointerUp() {
+      drawState.isDrawing = false;
+    }
+
+    canvas.addEventListener('mousedown', handlePointerDown);
+    canvas.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+
+    canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+    canvas.addEventListener('touchmove', handlePointerMove, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+
+    // Keyboard shortcuts for drawing
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement === document.getElementById('chatInput')) return;
+      if (!drawState.canDraw) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undoCanvas();
+      } else if (e.key.toLowerCase() === 'b') {
+        setTool('brush');
+      } else if (e.key.toLowerCase() === 'f') {
+        setTool('fill');
+      } else if (e.key.toLowerCase() === 'e') {
+        setTool('eraser');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('gameScreen').classList.contains('hidden')) {
+        resizeCanvasPreserve();
+      }
+    });
+
+    /**
+     * -----------------------------------------------------------------------
+     * 5. GAME STATE, LEVENSHTEIN ENGINE & AI BOT SIMULATION
+     * -----------------------------------------------------------------------
+     */
+    const BOT_PROFILES = [
+      { id: 'bot1', name: 'DoodleKing', avatar: { color: 2, eyes: 2, mouth: 1, hat: 1 }, skill: 0.85 },
+      { id: 'bot2', name: 'SketchyCat', avatar: { color: 6, eyes: 1, mouth: 3, hat: 3 }, skill: 0.72 },
+      { id: 'bot3', name: 'PixelArt',   avatar: { color: 4, eyes: 4, mouth: 2, hat: 5 }, skill: 0.65 },
+      { id: 'bot4', name: 'InkMaster',  avatar: { color: 5, eyes: 0, mouth: 5, hat: 2 }, skill: 0.78 },
+      { id: 'bot5', name: 'CrayonKid',  avatar: { color: 3, eyes: 3, mouth: 4, hat: 4 }, skill: 0.58 }
+    ];
+
+    const game = {
+      players: [],
+      totalRounds: 3,
+      drawDuration: 60,
+      mode: 'bots',
+      wordPool: [],
+      usedWords: new Set(),
+      currentRound: 1,
+      drawerIndex: -1,
+      currentWord: '',
+      revealedIndices: new Set(),
+      timeLeft: 60,
+      turnPoints: {}, // playerId -> points gained this turn
+      phase: 'lobby', // 'lobby' | 'choosing' | 'drawing' | 'summary' | 'gameover'
+      mainTimer: null,
+      choiceTimer: null,
+      botTimers: [],
+      botDrawAnimFrame: null
+    };
+
+    function levenshtein(a, b) {
+      const m = a.length, n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return dp[m][n];
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'warn' ? 'bg-amber-500' : 'bg-slate-800';
+      el.className = `${bg} text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xl transition-all duration-300`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function appendChatMessage(sender, text, styleType = 'normal') {
+      const box = document.getElementById('chatMessages');
+      const row = document.createElement('div');
+
+      if (styleType === 'system') {
+        row.className = 'px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-extrabold text-xs';
+        row.textContent = text;
+      } else if (styleType === 'guessed') {
+        row.className = 'px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold text-xs flex items-center gap-1.5';
+        row.innerHTML = `<i class="fa-solid fa-check-circle text-emerald-600"></i> <span>${escapeHTML(text)}</span>`;
+      } else if (styleType === 'close') {
+        row.className = 'px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-extrabold text-xs flex items-center gap-1.5';
+        row.innerHTML = `<i class="fa-solid fa-fire text-amber-500"></i> <span>${escapeHTML(text)}</span>`;
+      } else if (styleType === 'private') {
+        row.className = 'px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs';
+        row.innerHTML = `<span class="font-extrabold">${escapeHTML(sender)}:</span> <span>${escapeHTML(text)}</span>`;
+      } else {
+        row.className = 'px-2 py-0.5 text-slate-700 text-xs sm:text-sm break-words';
+        row.innerHTML = `<span class="font-extrabold text-slate-900">${escapeHTML(sender)}:</span> <span>${escapeHTML(text)}</span>`;
+      }
+
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function renderScoreboard() {
+      const list = document.getElementById('scoreboardList');
+      list.innerHTML = '';
+
+      // Sort copy by score descending for rank display
+      const sorted = [...game.players].sort((a, b) => b.score - a.score);
+      const rankMap = {};
+      sorted.forEach((p, idx) => { rankMap[p.id] = idx + 1; });
+
+      game.players.forEach((p, idx) => {
+        const isDrawer = idx === game.drawerIndex;
+        const rank = rankMap[p.id];
+        const card = document.createElement('div');
+        card.className = `flex items-center justify-between p-2 rounded-xl border transition ${
+          p.hasGuessed
+            ? 'bg-emerald-50 border-emerald-300'
+            : isDrawer
+            ? 'bg-blue-50 border-blue-300'
+            : 'bg-slate-50 border-slate-100'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-display font-bold text-xs w-5 text-center ${rank === 1 ? 'text-amber-500' : 'text-slate-400'}">#${rank}</span>
+            <div class="w-9 h-9 shrink-0">${renderAvatarSVG(p.avatar)}</div>
+            <div class="min-w-0">
+              <div class="font-extrabold text-xs sm:text-sm truncate ${p.isHuman ? 'text-blue-700' : 'text-slate-800'}">
+                ${escapeHTML(p.name)} ${p.isHuman ? '(You)' : ''}
+              </div>
+              <div class="text-xs font-bold text-slate-500">${p.score} pts</div>
+            </div>
+          </div>
+          <div class="shrink-0 pl-1">
+            ${isDrawer ? '<span class="w-7 h-7 rounded-lg bg-blue-500 text-white flex items-center justify-center text-xs shadow" title="Drawing"><i class="fa-solid fa-pencil"></i></span>' : ''}
+            ${p.hasGuessed ? '<span class="w-7 h-7 rounded-lg bg-emerald-500 text-white flex items-center justify-center text-xs shadow" title="Guessed!"><i class="fa-solid fa-check"></i></span>' : ''}
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    function renderWordDisplay() {
+      const container = document.getElementById('wordHintContainer');
+      const label = document.getElementById('wordHintLabel');
+      container.innerHTML = '';
+
+      if (!game.currentWord) return;
+
+      const drawer = game.players[game.drawerIndex];
+      const humanPlayer = game.players.find(p => p.isHuman);
+      const showFull = (drawer && drawer.isHuman) || (humanPlayer && humanPlayer.hasGuessed) || game.phase === 'summary';
+
+      label.textContent = showFull
+        ? 'YOUR WORD'
+        : `GUESS THIS WORD (${game.currentWord.replace(/\s/g, '').length} LETTERS)`;
+
+      for (let i = 0; i < game.currentWord.length; i++) {
+        const ch = game.currentWord[i];
+        const span = document.createElement('span');
+        if (ch === ' ') {
+          span.className = 'word-slot space';
+        } else {
+          span.className = 'word-slot';
+          if (showFull || game.revealedIndices.has(i)) {
+            span.textContent = ch;
+          } else {
+            span.textContent = '';
+          }
+        }
+        container.appendChild(span);
+      }
+    }
+
+    function clearAllTimers() {
+      if (game.mainTimer) clearInterval(game.mainTimer);
+      if (game.choiceTimer) clearInterval(game.choiceTimer);
+      game.botTimers.forEach(id => clearTimeout(id));
+      game.botTimers = [];
+      if (game.botDrawAnimFrame) cancelAnimationFrame(game.botDrawAnimFrame);
+    }
+
+    function hideAllOverlays() {
+      document.getElementById('wordChoiceOverlay').classList.add('hidden');
+      document.getElementById('botChoosingOverlay').classList.add('hidden');
+      document.getElementById('roundSummaryOverlay').classList.add('hidden');
+      document.getElementById('gameOverOverlay').classList.add('hidden');
+    }
+
+    /**
+     * -----------------------------------------------------------------------
+     * 6. GAME FLOW: START -> WORD CHOICE -> DRAW/GUESS -> SUMMARY -> PODIUM
+     * -----------------------------------------------------------------------
+     */
+    function startNewGame() {
+      sfx.init();
+      clearAllTimers();
+
+      const rawName = document.getElementById('playerNameInput').value.trim() || 'Player1';
+      game.totalRounds = parseInt(document.getElementById('roundsSelect').value, 10);
+      game.drawDuration = parseInt(document.getElementById('drawTimeSelect').value, 10);
+      game.mode = document.getElementById('gameModeSelect').value;
+      const botCount = parseInt(document.getElementById('botCountSelect').value, 10);
+
+      // Build Word Pool
+      const customRaw = document.getElementById('customWordsInput').value;
+      const customWords = customRaw
+        .split(',')
+        .map(w => w.trim().toLowerCase())
+        .filter(w => w.length >= 2 && w.length <= 24);
+      const onlyCustom = document.getElementById('onlyCustomWordsCheck').checked;
+
+      if (onlyCustom && customWords.length >= 3) {
+        game.wordPool = [...new Set(customWords)];
+      } else {
+        game.wordPool = [...new Set([...customWords, ...WORD_BANK])];
+      }
+      game.usedWords.clear();
+
+      // Build Players List
+      game.players = [
+        {
+          id: 'human',
+          name: rawName,
+          avatar: { ...userAvatar },
+          score: 0,
+          isHuman: true,
+          hasGuessed: false
+        }
+      ];
+
+      if (game.mode === 'pass') {
+        for (let i = 1; i <= botCount; i++) {
+          game.players.push({
+            id: `p${i + 1}`,
+            name: `Player ${i + 1}`,
+            avatar: { color: (i * 2) % 10, eyes: i % 6, mouth: (i + 1) % 6, hat: i % 6 },
+            score: 0,
+            isHuman: true,
+            hasGuessed: false
+          });
+        }
+      } else {
+        for (let i = 0; i < botCount; i++) {
+          const bp = BOT_PROFILES[i % BOT_PROFILES.length];
+          game.players.push({
+            id: bp.id,
+            name: bp.name,
+            avatar: { ...bp.avatar },
+            score: 0,
+            isHuman: false,
+            skill: bp.skill,
+            hasGuessed: false
+          });
+        }
+      }
+
+      game.currentRound = 1;
+      game.drawerIndex = -1;
+
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+      document.getElementById('chatMessages').innerHTML = '';
+      document.getElementById('playerCountBadge').textContent = `${game.players.length} Players`;
+
+      resizeCanvasPreserve();
+      clearCanvasWhite();
+
+      appendChatMessage('', 'Welcome to Skribbl.io! Get ready to draw and guess!', 'system');
+      advanceToNextTurn();
+    }
+
+    function pickThreeCandidateWords() {
+      let available = game.wordPool.filter(w => !game.usedWords.has(w));
+      if (available.length < 3) {
+        game.usedWords.clear();
+        available = [...game.wordPool];
+      }
+      // Prefer vector-illustrated words 70% of the time so bots draw awesome pictures
+      const shuffled = available.sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, 3);
+    }
+
+    function advanceToNextTurn() {
+      clearAllTimers();
+      hideAllOverlays();
+      drawState.canDraw = false;
+      drawState.history = [];
+      clearCanvasWhite();
+
+      // Reset turn states
+      game.players.forEach(p => { p.hasGuessed = false; });
+      game.turnPoints = {};
+      game.players.forEach(p => { game.turnPoints[p.id] = 0; });
+      game.revealedIndices.clear();
+      game.currentWord = '';
+
+      game.drawerIndex++;
+      if (game.drawerIndex >= game.players.length) {
+        game.drawerIndex = 0;
+        game.currentRound++;
+      }
+
+      if (game.currentRound > game.totalRounds) {
+        triggerGameOver();
+        return;
+      }
+
+      const drawer = game.players[game.drawerIndex];
+      document.getElementById('roundDisplay').textContent = `Round ${game.currentRound} of ${game.totalRounds}`;
+      document.getElementById('turnStatusText').textContent = `${drawer.name}'s Turn`;
+      document.getElementById('wordHintContainer').innerHTML = '';
+      document.getElementById('wordHintLabel').textContent = 'CHOOSING WORD...';
+      renderScoreboard();
+
+      // Toggle drawing toolbar visibility
+      const toolbar = document.getElementById('drawingToolbar');
+      const chatInput = document.getElementById('chatInput');
+
+      const candidates = pickThreeCandidateWords();
+
+      if (drawer.isHuman) {
+        game.phase = 'choosing';
+        toolbar.classList.remove('opacity-40', 'pointer-events-none');
+        chatInput.disabled = true;
+        chatInput.placeholder = 'You are drawing!';
+
+        const overlay = document.getElementById('wordChoiceOverlay');
+        const choicesBox = document.getElementById('wordChoicesContainer');
+        choicesBox.innerHTML = '';
+
+        candidates.forEach(word => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-skribbl-blue px-5 py-3 rounded-2xl font-display font-bold text-lg sm:text-xl capitalize cursor-pointer shadow-lg';
+          btn.textContent = word;
+          btn.addEventListener('click', () => {
+            clearInterval(game.choiceTimer);
+            beginDrawingPhase(word);
+          });
+          choicesBox.appendChild(btn);
+        });
+
+        overlay.classList.remove('hidden');
+        let pickCountdown = 12;
+        document.getElementById('wordChoiceTimer').textContent = pickCountdown;
+        game.choiceTimer = setInterval(() => {
+          pickCountdown--;
+          document.getElementById('wordChoiceTimer').textContent = pickCountdown;
+          if (pickCountdown <= 0) {
+            clearInterval(game.choiceTimer);
+            beginDrawingPhase(candidates[0]);
+          }
+        }, 1000);
+      } else {
+        // AI Bot Choosing Word
+        game.phase = 'choosing';
+        toolbar.classList.add('opacity-40', 'pointer-events-none');
+        chatInput.disabled = false;
+        chatInput.placeholder = 'Type your guess here...';
+
+        document.getElementById('choosingBotAvatar').innerHTML = renderAvatarSVG(drawer.avatar);
+        document.getElementById('choosingBotText').textContent = `${drawer.name} is choosing a word...`;
+        document.getElementById('botChoosingOverlay').classList.remove('hidden');
+
+        // Bot prefers a word that has a rich vector sketch
+        const vectorChoice = candidates.find(w => VECTOR_SKETCHES[w]) || candidates[0];
+        const t = setTimeout(() => {
+          beginDrawingPhase(vectorChoice);
+        }, 2000);
+        game.botTimers.push(t);
+      }
+    }
+
+    function beginDrawingPhase(chosenWord) {
+      hideAllOverlays();
+      game.phase = 'drawing';
+      game.currentWord = chosenWord.toLowerCase();
+      game.usedWords.add(game.currentWord);
+      game.timeLeft = game.drawDuration;
+
+      const drawer = game.players[game.drawerIndex];
+      sfx.playTurnStart();
+      appendChatMessage('', `${drawer.name} is drawing now!`, 'system');
+
+      renderWordDisplay();
+      renderScoreboard();
+
+      const timerEl = document.getElementById('timerDisplay');
+      timerEl.textContent = game.timeLeft;
+      timerEl.classList.remove('timer-urgent');
+
+      if (drawer.isHuman) {
+        drawState.canDraw = true;
+        scheduleBotGuesses();
+      } else {
+        drawState.canDraw = false;
+        startBotDrawingAnimation(game.currentWord);
+        scheduleBotGuesses();
+      }
+
+      // Hint reveal schedule (reveal up to 45% of letters gradually)
+      const letterIndices = [];
+      for (let i = 0; i < game.currentWord.length; i++) {
+        if (game.currentWord[i] !== ' ') letterIndices.push(i);
+      }
+      const maxHints = Math.max(1, Math.floor(letterIndices.length * 0.45));
+      const hintTimes = new Set();
+      for (let h = 1; h <= maxHints; h++) {
+        const triggerAt = Math.floor(game.drawDuration * (1 - (h / (maxHints + 1)) * 0.75));
+        hintTimes.add(triggerAt);
+      }
+
+      game.mainTimer = setInterval(() => {
+        game.timeLeft--;
+        timerEl.textContent = Math.max(0, game.timeLeft);
+
+        if (game.timeLeft <= 10 && game.timeLeft > 0) {
+          timerEl.classList.add('timer-urgent');
+          sfx.playTick();
+        }
+
+        if (hintTimes.has(game.timeLeft)) {
+          const unrevealed = letterIndices.filter(idx => !game.revealedIndices.has(idx));
+          if (unrevealed.length > 1) {
+            const pick = unrevealed[Math.floor(Math.random() * unrevealed.length)];
+            game.revealedIndices.add(pick);
+            sfx.playHintPop();
+            renderWordDisplay();
+          }
+        }
+
+        if (game.timeLeft <= 0) {
+          endCurrentTurn();
+        }
+      }, 1000);
+    }
+
+    /**
+     * -----------------------------------------------------------------------
+     * 7. AI BOT STEP-BY-STEP PROCEDURAL DRAWING & SMART GUESSING
+     * -----------------------------------------------------------------------
+     */
+    function startBotDrawingAnimation(word) {
+      const strokes = VECTOR_SKETCHES[word] || generateFallbackSketch(word);
+      // Flatten strokes into individual drawing segments
+      const segments = [];
+      strokes.forEach(stroke => {
+        const pts = stroke.points;
+        for (let i = 0; i < pts.length - 1; i++) {
+          segments.push({
+            x1: pts[i][0],
+            y1: pts[i][1],
+            x2: pts[i + 1][0],
+            y2: pts[i + 1][1],
+            color: stroke.color,
+            size: stroke.size
+          });
+        }
+      });
+
+      if (segments.length === 0) return;
+
+      // Spread drawing smoothly across ~55% of the round duration
+      const totalDrawMs = Math.min(game.drawDuration * 550, 22000);
+      const msPerSegment = Math.max(25, totalDrawMs / segments.length);
+      let segIdx = 0;
+      let lastStepTime = performance.now();
+
+      function animateStroke(now) {
+        if (game.phase !== 'drawing') return;
+        if (now - lastStepTime >= msPerSegment) {
+          const seg = segments[segIdx];
+          if (seg) {
+            drawSegment(
+              seg.x1 * canvas.width,
+              seg.y1 * canvas.height,
+              seg.x2 * canvas.width,
+              seg.y2 * canvas.height,
+              seg.color,
+              seg.size
+            );
+            segIdx++;
+            lastStepTime = now;
+          }
+        }
+        if (segIdx < segments.length) {
+          game.botDrawAnimFrame = requestAnimationFrame(animateStroke);
+        }
+      }
+
+      game.botDrawAnimFrame = requestAnimationFrame(animateStroke);
+    }
+
+    function scheduleBotGuesses() {
+      const bots = game.players.filter((p, idx) => !p.isHuman && idx !== game.drawerIndex);
+      const word = game.currentWord;
+
+      // Realistic funny/thematic wrong guesses
+      const decoyPool = [
+        'apple', 'house', 'cat', 'tree', 'sun', 'car', 'pizza', 'dog', 'star', 'fish',
+        'boat', 'bird', 'cloud', 'flower', 'robot', 'mountain', 'crown', 'ball', 'hat', 'circle'
+      ].filter(w => w !== word);
+
+      bots.forEach((bot, bIdx) => {
+        // 1. Optional wrong decoy guess early in the round
+        if (Math.random() < 0.75) {
+          const wrongDelay = (4 + bIdx * 3.5 + Math.random() * 5) * 1000;
+          const t1 = setTimeout(() => {
+            if (game.phase !== 'drawing' || bot.hasGuessed) return;
+            const decoy = decoyPool[Math.floor(Math.random() * decoyPool.length)];
+            processGuessSubmission(bot.id, decoy);
+          }, wrongDelay);
+          game.botTimers.push(t1);
+        }
+
+        // 2. Optional close typo guess mid-round
+        if (word.length >= 4 && Math.random() < 0.6) {
+          const closeDelay = (game.drawDuration * 0.35 + bIdx * 3 + Math.random() * 4) * 1000;
+          const t2 = setTimeout(() => {
+            if (game.phase !== 'drawing' || bot.hasGuessed) return;
+            const typo = word.slice(0, -1) + (word.endsWith('s') ? 'e' : 's');
+            processGuessSubmission(bot.id, typo);
+          }, closeDelay);
+          game.botTimers.push(t2);
+        }
+
+        // 3. Correct guess based on bot skill level
+        const willGuess = Math.random() < (bot.skill + 0.15);
+        if (willGuess) {
+          const minSec = Math.max(8, game.drawDuration * 0.25);
+          const maxSec = Math.max(14, game.drawDuration * 0.85);
+          const solveTimeSec = minSec + (1 - bot.skill) * (maxSec - minSec) + Math.random() * 6;
+          const t3 = setTimeout(() => {
+            if (game.phase !== 'drawing' || bot.hasGuessed) return;
+            processGuessSubmission(bot.id, word);
+          }, solveTimeSec * 1000);
+          game.botTimers.push(t3);
+        }
+      });
+    }
+
+    /**
+     * -----------------------------------------------------------------------
+     * 8. CHAT & GUESS EVALUATION ENGINE
+     * -----------------------------------------------------------------------
+     */
+    function processGuessSubmission(playerId, rawText) {
+      const text = rawText.trim();
+      if (!text) return;
+
+      const player = game.players.find(p => p.id === playerId);
+      const drawer = game.players[game.drawerIndex];
+      if (!player) return;
+
+      // If not in drawing phase or player already guessed, post as normal/private chat
+      if (game.phase !== 'drawing' || player === drawer || player.hasGuessed) {
+        const cleanMsg = game.currentWord
+          ? text.replace(new RegExp(game.currentWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***')
+          : text;
+        appendChatMessage(player.name, cleanMsg, player.hasGuessed ? 'private' : 'normal');
+        return;
+      }
+
+      const guessLower = text.toLowerCase();
+      const targetLower = game.currentWord.toLowerCase();
+
+      if (guessLower === targetLower) {
+        // EXACT MATCH!
+        player.hasGuessed = true;
+        const timeRatio = Math.max(0.2, game.timeLeft / game.drawDuration);
+        const earned = Math.round(100 + 350 * timeRatio);
+        player.score += earned;
+        game.turnPoints[player.id] = (game.turnPoints[player.id] || 0) + earned;
+
+        // Drawer also earns bonus points for each successful guess
+        const drawerBonus = Math.round(75 + 120 * timeRatio);
+        drawer.score += drawerBonus;
+        game.turnPoints[drawer.id] = (game.turnPoints[drawer.id] || 0) + drawerBonus;
+
+        if (player.isHuman) {
+          sfx.playCorrectGuess();
+          renderWordDisplay();
+        } else {
+          sfx.playTone(659.25, 'sine', 0.14, 0, 0.08);
+        }
+
+        appendChatMessage('', `${player.name} guessed the word! (+${earned})`, 'guessed');
+        renderScoreboard();
+
+        // Check if ALL non-drawing players have guessed
+        const guessers = game.players.filter((_, idx) => idx !== game.drawerIndex);
+        if (guessers.every(g => g.hasGuessed)) {
+          setTimeout(() => {
+            if (game.phase === 'drawing') endCurrentTurn();
+          }, 800);
+        }
+      } else {
+        // Check Close Guess (Levenshtein Distance <= 2 for words >= 4 chars, or <= 1 for short words)
+        const threshold = targetLower.length >= 4 ? 2 : 1;
+        const dist = levenshtein(guessLower, targetLower);
+
+        if (dist <= threshold && guessLower.length >= 2) {
+          if (player.isHuman) {
+            sfx.playCloseGuess();
+            appendChatMessage('', `'${text}' is close!`, 'close');
+          } else {
+            appendChatMessage(player.name, text, 'normal');
+            appendChatMessage('', `'${text}' is close!`, 'close');
+          }
+        } else {
+          appendChatMessage(player.name, text, 'normal');
+        }
+      }
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const val = input.value;
+      if (!val.trim()) return;
+      input.value = '';
+      processGuessSubmission('human', val);
+    });
+
+    function endCurrentTurn() {
+      clearAllTimers();
+      game.phase = 'summary';
+      drawState.canDraw = false;
+      document.getElementById('timerDisplay').classList.remove('timer-urgent');
+
+      renderWordDisplay();
+      appendChatMessage('', `Time's up! The word was "${game.currentWord.toUpperCase()}".`, 'system');
+
+      // Show Turn Summary Overlay
+      document.getElementById('summaryWordReveal').textContent = game.currentWord;
+      const list = document.getElementById('summaryScoresList');
+      list.innerHTML = '';
+
+      const sortedByTurn = [...game.players].sort((a, b) => (game.turnPoints[b.id] || 0) - (game.turnPoints[a.id] || 0));
+      sortedByTurn.forEach(p => {
+        const pts = game.turnPoints[p.id] || 0;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between text-xs sm:text-sm font-bold text-white';
+        row.innerHTML = `
+          <span>${escapeHTML(p.name)}</span>
+          <span class="${pts > 0 ? 'text-emerald-400' : 'text-slate-400'}">+${pts} pts</span>
+        `;
+        list.appendChild(row);
+      });
+
+      document.getElementById('roundSummaryOverlay').classList.remove('hidden');
+
+      const nextTurnTimeout = setTimeout(() => {
+        advanceToNextTurn();
+      }, 3800);
+      game.botTimers.push(nextTurnTimeout);
+    }
+
+    /**
+     * -----------------------------------------------------------------------
+     * 9. FINAL PODIUM & CONFETTI CELEBRATION
+     * -----------------------------------------------------------------------
+     */
+    function triggerGameOver() {
+      clearAllTimers();
+      hideAllOverlays();
+      game.phase = 'gameover';
+      sfx.playGameOver();
+      launchConfetti();
+
+      const ranked = [...game.players].sort((a, b) => b.score - a.score);
+      const podium = document.getElementById('podiumContainer');
+      podium.innerHTML = '';
+
+      // Display order: 2nd (left), 1st (center), 3rd (right)
+      const order = [1, 0, 2];
+      const heights = ['h-24', 'h-32', 'h-20'];
+      const medalColors = ['bg-slate-300 text-slate-800', 'bg-amber-400 text-amber-950', 'bg-amber-700 text-amber-100'];
+      const labels = ['2nd', '1st', '3rd'];
+
+      order.forEach((rankIdx, visualPos) => {
+        const player = ranked[rankIdx];
+        if (!player) return;
+
+        const col = document.createElement('div');
+        col.className = 'flex flex-col items-center flex-1';
+        col.innerHTML = `
+          <div class="w-14 h-14 sm:w-16 sm:h-16 mb-1 drop-shadow-lg">${renderAvatarSVG(player.avatar)}</div>
+          <div class="font-extrabold text-white text-xs sm:text-sm truncate max-w-[95px]">${escapeHTML(player.name)}</div>
+          <div class="text-xs font-bold text-blue-200 mb-1.5">${player.score} pts</div>
+          <div class="w-full ${heights[visualPos]} ${medalColors[visualPos]} rounded-t-2xl flex flex-col items-center justify-center font-display font-bold text-xl shadow-lg border-t-2 border-white/40">
+            ${rankIdx === 0 ? '<i class="fa-solid fa-crown text-2xl mb-0.5"></i>' : ''}
+            <span>${labels[visualPos]}</span>
+          </div>
+        `;
+        podium.appendChild(col);
+      });
+
+      document.getElementById('gameOverOverlay').classList.remove('hidden');
+    }
+
+    function launchConfetti() {
+      const colors = ['#ff3b30', '#ff9500', '#ffcc00', '#4cd964', '#5ac8fa', '#af52de', '#ffffff'];
+      for (let i = 0; i < 65; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece rounded-sm';
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.animationDuration = (2.2 + Math.random() * 2.2) + 's';
+        piece.style.animationDelay = (Math.random() * 0.6) + 's';
+        document.body.appendChild(piece);
+        setTimeout(() => piece.remove(), 5000);
+      }
+    }
+
+    /**
+     * -----------------------------------------------------------------------
+     * 10. UI EVENT LISTENERS & INITIALIZATION
+     * -----------------------------------------------------------------------
+     */
+    function copyRoomInvite() {
+      const code = document.getElementById('lobbyRoomCode').textContent;
+      const inviteText = `Join my Skribbl.io room! Room Code: ${code}`;
+      const temp = document.createElement('textarea');
+      temp.value = inviteText;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied invite code (${code}) to clipboard!`, 'success');
+      } catch (err) {
+        showToast(`Room Code: ${code}`, 'info');
+      }
+      document.body.removeChild(temp);
+    }
+
+    document.getElementById('copyInviteBtn').addEventListener('click', copyRoomInvite);
+    document.getElementById('gameCopyRoomBtn').addEventListener('click', copyRoomInvite);
+
+    document.getElementById('muteToggleBtn').addEventListener('click', () => {
+      sfx.muted = !sfx.muted;
+      const icon = document.getElementById('muteIcon');
+      icon.className = sfx.muted ? 'fa-solid fa-volume-xmark text-rose-500' : 'fa-solid fa-volume-high text-base';
+      showToast(sfx.muted ? 'Sound Muted' : 'Sound Enabled');
+    });
+
+    document.getElementById('startGameBtn').addEventListener('click', startNewGame);
+    document.getElementById('playAgainBtn').addEventListener('click', startNewGame);
+
+    function returnToLobby() {
+      clearAllTimers();
+      hideAllOverlays();
+      game.phase = 'lobby';
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+    }
+
+    document.getElementById('leaveGameBtn').addEventListener('click', returnToLobby);
+    document.getElementById('backToLobbyBtn').addEventListener('click', returnToLobby);
+
+    // Boot initial lobby state
+    window.addEventListener('DOMContentLoaded', () => {
+      const randomCode = 'SKRB-' + Math.floor(100 + Math.random() * 900);
+      document.getElementById('lobbyRoomCode').textContent = randomCode;
+      document.getElementById('gameRoomBadge').textContent = randomCode;
+      updateLobbyAvatarPreview();
+      initPaletteUI();
+    });
+  </script>
+</body>
+</html>
