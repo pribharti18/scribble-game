@@ -1,4 +1,3 @@
-[Uploading readme_md.md…]()
 # 🎨 Skribbl.io Clone — Draw & Guess Web Game
 
 A complete, single-file browser clone of **Skribbl.io** built with **HTML5**, **CSS3 (Tailwind CSS)**, and **Vanilla JavaScript**—featuring customizable avatars, an interactive drawing canvas with flood fill and undo, smart AI bots with step-by-step vector sketches, close-guess detection, sound effects, and a final podium celebration.
