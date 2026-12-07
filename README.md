@@ -14,12 +14,6 @@ Features
   - Gradual letter hints revealed as the timer counts down
   - Web Audio API sound effects (with mute toggle) and a 3-place podium with confetti at game over
 
-Play & Host on GitHub Pages
-1. Save the game code as `index.html` and place `README.md` in your repository root.
-2. Push both files to a Public GitHub repository.
-3. Go to Settings > Pages, select Deploy from a branch, choose `main` and `/ (root)`, and save.
-4. Open your live GitHub Pages URL once deployment completes.
-
 Keyboard Shortcuts (While Drawing)
 
 | Key | Action |
